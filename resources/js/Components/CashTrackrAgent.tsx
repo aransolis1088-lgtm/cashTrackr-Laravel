@@ -20,8 +20,11 @@ export default function CashTrackrAgent({ budgetId, name }: Props) {
         }),
         onFinish: ({ message }) => {
             const expenseCreated = message.parts.some(part => {
-                if (!part.output) return null
-                return part.output.startsWith('[EXPENSE_CREATED]')
+                // if (!part.output) return null
+                // return part.output.startsWith('[EXPENSE_CREATED]')
+                const isAddExpenseTool = part.type === 'tool-AddExpense'
+                const finished = 'state' in part && part.state === 'output-available'
+                return isAddExpenseTool && finished
             })
 
             if (expenseCreated) {
