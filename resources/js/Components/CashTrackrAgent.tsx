@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport } from 'ai';
 import { toast } from 'react-toastify';
@@ -13,8 +13,9 @@ type Props = {
 export default function CashTrackrAgent({ budgetId, name }: Props) {
 
     const [input, setInput] = useState('');
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const { sendMessage, messages } = useChat({
+    const { sendMessage, messages, setMessages } = useChat({
         transport: new DefaultChatTransport({
             api: `/dashboard/budgets/${budgetId}/chat`
         }),
@@ -33,6 +34,51 @@ export default function CashTrackrAgent({ budgetId, name }: Props) {
             }
         }
     })
+
+    const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setMessages(prev => [
+            ...prev,
+            {
+                id: crypto.randomUUID(),
+                role: 'user' as const,
+                content: 'Ticket de Compra Subido',
+                parts: [{ type: 'text', text: 'Ticket de Compra Subido' }]
+            }
+        ])
+
+        try {
+            const csrfToken = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''
+            const formData = new FormData();
+            formData.append('image', file);
+
+            const response = await fetch(`/dashboard/budgets/${budgetId}/scan-ticket`, {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': csrfToken,
+                    'Accept': 'application/json'
+                },
+                credentials: 'same-origin',
+                body: formData
+            })
+
+        } catch (error) {
+            console.log('Error al procesar el Ticket: ', error)
+            setMessages(prev => [
+                ...prev,
+                {
+                    id: crypto.randomUUID(),
+                    role: 'assistant' as const,
+                    content: 'Error al procesar el Ticket. Intenta de Nuevo',
+                    parts: [{ type: 'text', text: 'Error al procesar el Ticket. Intenta de Nuevo' }]
+                }
+            ])
+        } finally {
+            if (fileInputRef.current) fileInputRef.current.value = '';
+        }
+
+    }
 
     return (
         <section className='p-10 lg:px-5 shadow-lg mt-10'>
@@ -87,7 +133,7 @@ export default function CashTrackrAgent({ budgetId, name }: Props) {
                     </button>
                     <button
                         type="button"
-                        onClick={() => { }}
+                        onClick={() => fileInputRef.current?.click()}
                         className="mt-5 bg-amber-500 hover:bg-amber-500 p-3 rounded-lg text-white font-bold text-xl cursor-pointer disabled:opacity-20"
                     >
                         Subir Ticket
@@ -97,6 +143,8 @@ export default function CashTrackrAgent({ budgetId, name }: Props) {
                     type="file"
                     accept="image/*"
                     className="hidden"
+                    ref={fileInputRef}
+                    onChange={handleImageUpload}
                 />
             </form>
         </section>
