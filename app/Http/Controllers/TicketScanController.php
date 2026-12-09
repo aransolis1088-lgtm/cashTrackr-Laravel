@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Ai\Agents\TicketScanner;
+use App\Models\Budget;
+use App\Models\Expense;
 use Illuminate\Http\Request;
 use Laravel\Ai\Files;
 
@@ -32,6 +34,38 @@ class TicketScanController extends Controller
                 'message' => 'No se pudieron extraer los productos del ticket.'
             ]);
         }
-        dd();
+
+        return response()->json($this->createExpenses(
+            $budgetId,
+            $response['store'],
+            $response['category'],
+            $response['items']
+        ));
+    }
+
+    private function createExpenses(Budget $budget, string $store, string $category, array $items): array
+    {
+        $created = [];
+
+        foreach ($items as $item) {
+            $expense = Expense::create([
+                'budget_id' => $budget->id,
+                'name' => $store . ' - ' . $item['name'],
+                'amount' => $item['amount'],
+                'category' => $budget->isGeneral() ? $category : null,
+            ]);
+
+            $cat = $expense->category ? $expense->category->label() : 'Sin categoría';
+            $created[] = "- {$expense->name}: \${$expense->amount} ({$cat})";
+        }
+
+        $total = array_sum(array_column($items, 'amount'));
+
+        return [
+            'success' => true,
+            'message' => "Se registraron " . count($created) . " gastos del ticket:\n" .
+                implode("\n", $created) .
+                "\nTotal: \${$total}",
+        ];
     }
 }
