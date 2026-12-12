@@ -10,6 +10,7 @@ use App\Http\Controllers\TicketScanController;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
 Route::get('/', function () {
     return view('welcome');
@@ -52,4 +53,26 @@ Route::prefix('dashboard')->group(function () {
     Route::delete('/budgets/{budget}/expenses/{expense}', [ExpenseController::class, 'destroy'])->name('expenses.destroy');
     Route::post('/budgets/{budget}/chat', [BudgetChatController::class, 'store'])->name('budgets.chat');
     Route::post('/budgets/{budget}/scan-ticket', [TicketScanController::class, 'store'])->name('budgets.scan');
+});
+
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::post('/subscription-checkout/{plan}', function (Request $request, string $plan) {
+        $prices = [
+            'monthly' => config('services.stripe.price-ai-monthly'),
+            'yearly' => config('services.stripe.price-ai-yearly'),
+        ];
+
+        abort_unless(filled($prices[$plan]), 500, 'Precio no configurado.');
+
+        $checkout = $request->user()
+            ->newSubscription('default', $prices[$plan])
+            ->checkout([
+                'success_url' => route('billing.success') . '?success=true',
+                'cancel_url' => route('billing.cancel') . '?canceled=true',
+            ]);
+        return Inertia::location($checkout->url);
+    })->name('subscription.checkout')->whereIn('plan', ['monthly', 'yearly']);
+
+    Route::view('/billing/success', 'billing.success')->name('billing.success');
+    Route::view('/billing/cancel', 'billing.cancel')->name('billing.cancel');
 });
